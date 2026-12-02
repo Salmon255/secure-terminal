@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="SECURE TERMINAL">
+<meta property="og:description" content="接続を確立しています…">
+<title>SECURE TERMINAL</title>
+<style>
+:root{--g:#33ff66;--gd:#1c9c40;--r:#ff4040;--c:#3fd8ff;--y:#ffd23f;--bar:28px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden}
+body{font-family:Consolas,Menlo,"Courier New",monospace;color:var(--g);-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:default}
+
+/* 画面効果 */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:99999;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),
+             radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65) 100%);
+  animation:flicker 4s infinite}
+@keyframes flicker{0%,100%{opacity:1}48%{opacity:1}50%{opacity:.85}52%{opacity:1}}
+
+/* 背景のメイン端末 */
+#main{position:fixed;left:0;right:0;top:0;bottom:var(--bar);padding:12px 14px;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:flex-end;font-size:13px;line-height:1.38;
+  text-shadow:0 0 6px rgba(51,255,102,.55)}
+#main>div{white-space:pre-wrap;word-break:break-all}
+.cur{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* ステータスバー */
+#bar{position:fixed;left:0;right:0;bottom:0;height:var(--bar);background:#031a08;border-top:1px solid var(--gd);
+  display:flex;align-items:center;gap:22px;padding:0 12px;font-size:12px;white-space:nowrap;overflow:hidden;z-index:5000}
+#bar b{color:#9dffb6;font-weight:normal}
+#hint{color:var(--y);animation:blink 1s steps(1) infinite}
+
+/* 開いては閉じるウィンドウ */
+.win{position:fixed;background:rgba(0,10,3,.93);border:1px solid var(--gd);
+  box-shadow:0 0 18px rgba(51,255,102,.22),inset 0 0 30px rgba(51,255,102,.05);
+  display:flex;flex-direction:column;animation:pop .16s ease-out;transform-origin:center}
+.win .tb{height:20px;flex:none;background:var(--gd);color:#000;font-size:11px;padding:0 6px;
+  display:flex;align-items:center;justify-content:space-between;white-space:nowrap;overflow:hidden;gap:8px}
+.win .bd{flex:1;padding:5px 8px;overflow:hidden;font-size:11px;line-height:1.3;white-space:pre;
+  display:flex;flex-direction:column;justify-content:flex-end;text-shadow:0 0 5px currentColor}
+.win.c{border-color:var(--c);color:var(--c);box-shadow:0 0 18px rgba(63,216,255,.22)}
+.win.c .tb{background:var(--c)}
+.win.r{border-color:var(--r);color:var(--r);box-shadow:0 0 18px rgba(255,64,64,.3)}
+.win.r .tb{background:var(--r)}
+.win.y{border-color:var(--y);color:var(--y);box-shadow:0 0 18px rgba(255,210,63,.22)}
+.win.y .tb{background:var(--y)}
+.win.top .bd{justify-content:flex-start}
+.win.closing{animation:shut .2s ease-in forwards}
+@keyframes pop{from{transform:scale(.15);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes shut{60%{transform:scale(1,.03);opacity:1}to{transform:scale(0,.03);opacity:0}}
+
+/* 中央の大きな表示 */
+#flash{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:9000;display:none;
+  padding:18px 34px;border:3px solid currentColor;background:rgba(0,0,0,.9);
+  font-size:min(54px,4.4vw);letter-spacing:.12em;white-space:nowrap;max-width:96vw;text-align:center;
+  text-shadow:0 0 14px currentColor;box-shadow:0 0 40px currentColor;animation:blink .5s steps(1) infinite}
+#flash.g{color:var(--g)}#flash.r{color:var(--r)}#flash.y{color:var(--y)}
+#flash.on{display:block}
+
+/* 開始画面 */
+#boot{position:fixed;inset:0;z-index:20000;background:#000;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px}
+#boot h1{font-weight:normal;font-size:clamp(24px,6vw,44px);letter-spacing:.25em;text-shadow:0 0 12px var(--g)}
+#boot p{font-size:14px;opacity:.8}
+#boot .go{color:var(--y);animation:blink 1.1s steps(1) infinite;font-size:15px}
+
+/* 結果 */
+#result{position:fixed;left:0;right:0;top:0;bottom:var(--bar);z-index:8000;display:none;
+  flex-direction:column;align-items:center;justify-content:center;
+  font-size:clamp(10px,2.9vw,16px);line-height:1.6;text-shadow:0 0 8px rgba(51,255,102,.7)}
+#rt{white-space:pre}
+#again{display:none;margin:22px auto 0;background:transparent;color:var(--g);border:1px solid var(--g);
+  font:inherit;padding:6px 18px;cursor:pointer}
+#again:hover{background:var(--g);color:#000}
+
+@media (max-width:700px){
+  #main{font-size:11px;padding:8px}
+  #bar{gap:12px;font-size:11px}
+  .wide{display:none}
+  #flash{padding:12px 16px;border-width:2px}
+}
+</style>
+</head>
+<body>
+<div id="main"><div><span id="mt"></span><span class="cur">█</span></div></div>
+<div id="wins"></div>
+<div id="flash"></div>
+<div id="result"><div id="rt"></div><button id="again">▶ RE-RUN</button></div>
+<div id="bar">
+  <span>BREACH <b id="bp">░░░░░░░░░░░░░░░░░░░░   0.0%</b></span>
+  <span class="wide">NODES <b id="bn">00</b></span>
+  <span class="wide">INPUT <b id="br">0.0</b> k/s</span>
+  <span>T+<b id="bt">00:00</b></span>
+  <span id="hint">&gt;&gt; キーボード（スマホは画面）を連打して加速 &lt;&lt;</span>
+</div>
+<div id="boot">
+  <h1>SECURE TERMINAL</h1>
+  <p>接続の準備ができました</p>
+  <p class="go">[ 画面をタップ ／ 任意のキーを押して開始 ]</p>
+</div>
+<div id="fx"></div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const R=(a,b)=>Math.random()*(b-a)+a;
+const RI=(a,b)=>Math.floor(R(a,b+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hex=n=>{let s='';for(let i=0;i<n;i++)s+='0123456789abcdef'[RI(0,15)];return s};
+const rstr=(n,cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789!#$%&*')=>{let s='';for(let i=0;i<n;i++)s+=cs[RI(0,cs.length-1)];return s};
+const ip=()=>`10.${RI(0,255)}.${RI(0,255)}.${RI(1,254)}`;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=RI(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ========== 効果音（WebAudioで合成、音声ファイルなし） ========== */
+let AC=null,master=null,noiseBuf=null,hum=null,lastClick=0,lastChat=0;
+function initAudio(){
+  try{
+    if(!AC){
+      AC=new (window.AudioContext||window.webkitAudioContext)();
+      master=AC.createGain();master.gain.value=.55;master.connect(AC.destination);
+      noiseBuf=AC.createBuffer(1,Math.floor(AC.sampleRate*.04),AC.sampleRate);
+      const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+    }
+    if(AC.state==='suspended')AC.resume();
+  }catch(e){AC=null}
+}
+function tone(f,dur,type='square',vol=.05,to=null,delay=0){
+  if(!AC)return;
+  const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);
+  if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.03);
+}
+function sClick(){
+  if(!AC)return;const now=performance.now();if(now-lastClick<28)return;lastClick=now;
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  s.buffer=noiseBuf;f.type='bandpass';f.frequency.value=R(1800,4200);f.Q.value=1.2;g.gain.value=.5;
+  s.connect(f);f.connect(g);g.connect(master);s.start();
+}
+const sOpen=()=>tone(R(500,900),.08,'square',.035,R(1300,1900));
+const sClose=()=>tone(R(900,1200),.07,'square',.03,180);
+function sChat(){const now=performance.now();if(now-lastChat<60)return;lastChat=now;tone(pick([880,1320,1760,2200,2640]),.025,'square',.012)}
+function sAlert(){for(let i=0;i<2;i++){tone(440,.14,'sawtooth',.06,null,i*.32);tone(330,.14,'sawtooth',.06,null,i*.32+.16)}}
+function sOK(){tone(660,.07,'square',.05);tone(990,.14,'square',.05,null,.08)}
+function sGranted(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'square',.05,null,i*.1));[523,659,784,1047].forEach(f=>tone(f,1.4,'triangle',.05,null,.45))}
+const sLine=()=>tone(1250,.03,'square',.025);
+function startHum(){
+  if(!AC||hum)return;
+  const o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();
+  o.type='sawtooth';o.frequency.value=55;f.type='lowpass';f.frequency.value=200;
+  g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(.05,AC.currentTime+1.5);
+  o.connect(f);f.connect(g);g.connect(master);o.start();hum={o,g};
+}
+function stopHum(){
+  if(!AC||!hum)return;const t=AC.currentTime;
+  hum.g.gain.cancelScheduledValues(t);hum.g.gain.setValueAtTime(hum.g.gain.value,t);
+  hum.g.gain.linearRampToValueAtTime(0,t+.4);hum.o.stop(t+.5);hum=null;
+}
+
+/* ========== 背景で打ち込まれる偽コード ========== */
+const CODE=`#include <netcore/quantum.h>
+#include <sys/override.h>
+
+static uint64_t breach_mask = 0xDEADC0DE5EED;
+
+int bypass_firewall(node_t *n, int layer) {
+    for (int i = 0; i < layer; i++) {
+        n->shield[i] ^= rotate_left(breach_mask, i * 7);
+        if (handshake(n, PROTO_GHOST) != OK) {
+            reroute(n, proxy_chain[i % 16]);
+            continue;
+        }
+        inject_payload(n->stack, sizeof(payload_t));
+    }
+    return n->shield_state == SHIELD_DOWN;
+}
+
+void decrypt_stream(stream_t *s) {
+    uint8_t key[32];
+    derive_key(s->salt, key, ROUNDS_MAX);
+    while (s->remaining > 0) {
+        block_t b = read_block(s);
+        b.data ^= key[b.index & 31];
+        write_block(s->out, &b);
+        s->remaining -= BLOCK_SIZE;
+    }
+}
+
+def escalate(target):
+    token = forge_token(target.uid, scope="root")
+    for port in scan(target, range(1, 65535)):
+        if port.state == "open" and port.service in WEAK:
+            return exploit(port, token)
+    raise AccessDenied(target)
+
+int main(int argc, char **argv) {
+    node_t *target = resolve_target(argv[1]);
+    init_uplink(SAT_CHANNEL_7);
+    spoof_mac(target, random_mac());
+    if (!bypass_firewall(target, 7)) {
+        panic("firewall still up");
+    }
+    decrypt_stream(open_stream(target, "/core/mainframe"));
+    mount_remote(target, "/mnt/ghost");
+    printf("[+] access level: %d\\n", escalate(target));
+    return 0;
+}
+
+`;
+
+/* ========== ウィンドウの中身 ========== */
+const WORDS=['ghost','core','vault','delta','orbit','nexus','cipher','echo','zero','phantom'];
+const DEVS=['sda3','nvme0n1p2','mapper/crypt0','loop7','sdb1'];
+const SVC=['ssh','http','https','ftp','telnet','smtp','mysql','rdp','vnc','unknown'];
+const TASKS=['decrypt sector','sync proxy','upload payload','spoof identity','compile kernel','crack hash','map network','bypass auth','inject shell'];
+const LOGS=[
+  ()=>`[+] bypassing firewall layer ${RI(1,7)}/7 ... OK`,
+  ()=>`[*] injecting payload into 0x${hex(8)}`,
+  ()=>`[-] handshake rejected, retrying (${RI(1,9)})`,
+  ()=>`> sudo ./override --force --level=${RI(1,9)}`,
+  ()=>`[OK] mounting /dev/${pick(DEVS)} on /mnt/${pick(WORDS)}`,
+  ()=>`decrypting block 0x${hex(4)} ........ done`,
+  ()=>`[!] checksum mismatch at sector ${RI(100,9999)}, patching`,
+  ()=>`uplink: ${RI(1000,99999)} packets sent, ${RI(1000,99999)} received`,
+  ()=>`compiling ${pick(WORDS)}_${pick(WORDS)}.c -> ${pick(WORDS)}.o`,
+  ()=>`ssh -p ${RI(1024,9999)} root@${ip()}`,
+  ()=>`[*] rerouting via proxy ${ip()}`,
+  ()=>`GET /${pick(WORDS)}/${hex(6)} HTTP/1.1  200`,
+  ()=>`[+] token forged: ${rstr(24)}`,
+  ()=>`chmod 777 /core/${pick(WORDS)} && ./${pick(WORDS)}.sh`,
+  ()=>`[*] spawning thread #${RI(1,512)} ... running`,
+  ()=>`wget http://${ip()}/${pick(WORDS)}.bin -q`,
+];
+const TITLES={
+  log:()=>pick([`root@node-${hex(4)}:~#`,'kernel.log','/var/log/syslog',`session ${hex(6)}`,'bash — 80x24']),
+  hex:()=>pick(['MEMORY DUMP',`/dev/${pick(DEVS)}`,'hexdump -C core.img']),
+  prog:()=>pick(['TASK MANAGER','deploy.sh','PARALLEL JOBS']),
+  matrix:()=>pick(['STREAM','RAW DATA','0x00 BINARY']),
+  scan:()=>`nmap -sS ${ip()}`,
+  graph:()=>pick(['SIGNAL ANALYZER','NET TRAFFIC','CPU LOAD']),
+  crack:()=>pick(['brute_force.py','HASH CRACKER','decrypt.exe']),
+  trace:()=>pick(['TRACE ROUTE','PROXY CHAIN','traceroute']),
+};
+function push(w,line){w.lines.push(line);if(w.lines.length>w.rows)w.lines.shift();w.bd.textContent=w.lines.join('\n')}
+function setLines(w,arr){w.bd.textContent=arr.join('\n')}
+function finishSoon(w,ms){w.life=Math.min(w.life,performance.now()-w.born+ms)}
+
+const MK={
+  log:{tick(w){push(w,pick(LOGS)())}},
+  hex:{tick(w){
+    w.st.a=(w.st.a??RI(0,0xfffff)*16)+16;
+    const n=Math.max(4,Math.min(16,Math.floor((w.cols-30)/4)));let b=[],asc='';
+    for(let i=0;i<n;i++){const v=RI(0,255);b.push(v.toString(16).padStart(2,'0'));asc+=v>32&&v<127?String.fromCharCode(v):'.'}
+    push(w,`${w.st.a.toString(16).padStart(8,'0')}  ${b.join(' ')}  |${asc}|`);
+  }},
+  prog:{init(w){w.top=true;w.st.t=Array.from({length:Math.min(w.rows,RI(3,6))},()=>({n:pick(TASKS),p:0}))},
+    tick(w){
+      const bw=Math.max(6,Math.min(24,w.cols-28));let all=true;
+      const out=w.st.t.map(t=>{
+        if(t.p<100){t.p=Math.min(100,t.p+R(0,5.5));all=false}
+        const f=Math.round(bw*t.p/100);
+        return `${t.n.padEnd(15).slice(0,15)} [${'█'.repeat(f)}${'░'.repeat(bw-f)}] ${String(Math.floor(t.p)).padStart(3)}%`;
+      });
+      if(all){out.push('','ALL TASKS COMPLETE');if(!w.st.done){w.st.done=true;finishSoon(w,700)}}
+      setLines(w,out);
+    }},
+  matrix:{tick(w){let s='';for(let i=0;i<w.cols;i++)s+=Math.random()<.4?' ':pick('0101010110<>/\\|#$%&*+=');push(w,s)}},
+  scan:{init(w){w.st.p=RI(1,200);push(w,'PORT       STATE     SERVICE')},
+    tick(w){
+      w.st.p+=RI(1,60);const st=Math.random()<.22?'open':(Math.random()<.5?'filtered':'closed');
+      push(w,`${(w.st.p+'/tcp').padEnd(10)} ${st.padEnd(9)} ${pick(SVC)}`);
+      if(w.lines[0]!=='PORT       STATE     SERVICE'){w.lines.shift();w.lines.unshift('PORT       STATE     SERVICE')}
+    }},
+  graph:{init(w){w.top=true;w.st.v=[];let v=w.rows/2;for(let i=0;i<w.cols;i++){v=Math.max(0,Math.min(w.rows,v+R(-1.2,1.2)));w.st.v.push(v)}},
+    tick(w){
+      const a=w.st.v;let v=a[a.length-1];v=Math.max(0,Math.min(w.rows,v+R(-1.4,1.4)));a.shift();a.push(v);
+      const out=[];for(let r=0;r<w.rows;r++){const lv=w.rows-r;out.push(a.map(x=>x>=lv?'█':x>=lv-.5?'▄':' ').join(''))}
+      setLines(w,out);
+    }},
+  crack:{init(w){w.top=true;w.st.key=rstr(16,'0123456789ABCDEF');w.st.hash=hex(32);w.st.lock=0;w.st.att=[];w.st.n=RI(10000,90000)},
+    tick(w){
+      const s=w.st;if(s.lock<16&&Math.random()<.22)s.lock++;
+      s.n+=RI(50,400);s.att.push(`try #${s.n}  ${rstr(12)}  FAIL`);
+      const keep=Math.max(0,w.rows-4);while(s.att.length>keep)s.att.shift();
+      const key=s.key.slice(0,s.lock)+rstr(16-s.lock,'0123456789ABCDEF');
+      const out=[`HASH ${s.hash}`,`KEY  ${key.replace(/(.{4})(?!$)/g,'$1-')}${s.lock>=16?'  [MATCH]':''}`,''].concat(s.att);
+      if(s.lock>=16&&!s.done){s.done=true;finishSoon(w,900)}
+      setLines(w,out);
+    }},
+  trace:{init(w){w.speed=R(180,380);w.st.h=0},
+    tick(w){
+      if(w.st.done)return;
+      w.st.h++;push(w,`hop ${String(w.st.h).padStart(2)}  ${ip().padEnd(16)} ${String(RI(2,180)).padStart(3)} ms`);
+      if(w.st.h>=w.rows+3){push(w,'>> ROUTE ESTABLISHED');w.st.done=true;finishSoon(w,900)}
+    }},
+};
+const TYPES=['log','log','log','hex','prog','matrix','scan','graph','crack','trace'];
+
+/* ========== 状態 ========== */
+let S,Z=10;
+function reset(){
+  S={started:true,running:false,ending:false,done:false,progress:0,keys:0,keyTimes:[],wins:[],
+     lastSpawn:0,lastT:performance.now(),startT:performance.now(),lastKey:0,codeIdx:0,miles:new Set()};
+}
+const mt=$('#mt');let mainText='';
+function mainWrite(s){mainText+=s;if(mainText.length>7000)mainText=mainText.slice(-4500);mt.textContent=mainText}
+function mainClear(){mainText='';mt.textContent=''}
+function typeCode(n){let c=CODE.substr(S.codeIdx,n);S.codeIdx+=n;if(S.codeIdx>=CODE.length)S.codeIdx=0;mainWrite(c)}
+
+/* ========== ウィンドウ生成・終了 ========== */
+function spawn(type){
+  const vw=innerWidth,vh=innerHeight-28,mob=vw<700;
+  const w=Math.round(R(Math.min(220,vw*.55),Math.min(mob?vw*.92:520,vw*.92)));
+  const h=Math.round(R(110,Math.min(mob?250:320,vh*.5)));
+  const x=Math.round(R(0,Math.max(0,vw-w))),y=Math.round(R(0,Math.max(0,vh-h)));
+  type=type||pick(TYPES);
+  const col=Math.random();const cls=col<.12?' r':col<.27?' c':col<.35?' y':'';
+  const el=document.createElement('div');el.className='win'+cls;
+  el.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${++Z}`;
+  el.innerHTML=`<div class="tb"><span></span><span>_ □ ×</span></div><div class="bd"></div>`;
+  el.querySelector('.tb span').textContent=TITLES[type]();
+  const win={el,bd:el.querySelector('.bd'),type,rows:Math.max(3,Math.floor((h-32)/14.3)),cols:Math.max(12,Math.floor((w-18)/6.1)),
+    lines:[],born:performance.now(),life:R(2500,7500),next:0,speed:R(35,130),st:{},top:false};
+  MK[type].init&&MK[type].init(win);
+  if(win.top)el.classList.add('top');
+  $('#wins').appendChild(el);S.wins.push(win);sOpen();
+}
+function closeWin(w){
+  if(w.closing)return;w.closing=true;
+  S.wins=S.wins.filter(x=>x!==w);
+  w.el.classList.add('closing');setTimeout(()=>w.el.remove(),220);
+}
+
+/* ========== 中央表示 ========== */
+let flashId=0;
+function flash(text,cls){const f=$('#flash');f.textContent=text;f.className='on '+cls;return ++flashId}
+function hideFlash(id){if(id===flashId)$('#flash').className=''}
+const MILES=[
+  {at:28,a:['FIREWALL DETECTED','r'],b:['FIREWALL BYPASSED','g']},
+  {at:57,a:['ENCRYPTION LAYER 7','y'],b:['DECRYPTED','g']},
+  {at:84,a:['TRACE DETECTED','r'],b:['PROXY SWITCHED','g']},
+];
+async function milestone(m){
+  flash(m.a[0],m.a[1]);sAlert();await sleep(1200);
+  const id=flash(m.b[0],m.b[1]);sOK();await sleep(900);hideFlash(id);
+}
+
+/* ========== 入力（キー連打・タップ連打） ========== */
+function onInput(){
+  initAudio();
+  if(!S){start();return}
+  if(!S.running||S.ending)return;
+  const now=performance.now();
+  S.keys++;S.lastKey=now;S.keyTimes.push(now);
+  typeCode(RI(3,7));sClick();
+  S.progress+=.5;
+  if(Math.random()<.07)spawn();
+  if(S.keys===12)$('#hint').style.display='none';
+}
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(/^F\d+$/.test(e.key))return;
+  if(e.key==='Enter'&&S&&S.done){again();return}
+  e.preventDefault();onInput();
+});
+addEventListener('pointerdown',e=>{if(e.target.id==='again')return;onInput()});
+addEventListener('contextmenu',e=>e.preventDefault());
+
+/* ========== 進行 ========== */
+async function start(){
+  reset();
+  $('#boot').remove();
+  try{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen).call(d).catch?.(()=>{})}catch(e){}
+  await bootSeq();
+}
+async function bootSeq(){
+  startHum();
+  const lines=['SECURE TERMINAL v4.2.1  (c) 1987-2026',
+    'Initializing kernel modules ............ done',
+    'Loading [crypto] [netscan] [proxy] [override] ... done',
+    `Establishing encrypted tunnel to ${ip()} ... OK`,
+    'Spoofing hardware address ............... OK',
+    '',
+    '>> AWAITING INPUT_','',''];
+  for(const l of lines){mainWrite(l+'\n');sLine();await sleep(R(120,320))}
+  S.running=true;S.lastT=performance.now();S.startT=performance.now();
+  spawn('log');
+}
+function loop(){
+  if(!S){return}
+  const now=performance.now();
+  if(S.running&&!S.ending){
+    const dt=Math.min(.2,(now-S.lastT)/1000);S.lastT=now;
+    S.progress+=dt*1.05;
+    if(now-S.lastKey>600&&Math.random()<.3)typeCode(RI(1,3));
+    for(const m of MILES)if(S.progress>=m.at&&!S.miles.has(m.at)){S.miles.add(m.at);milestone(m)}
+    const p=Math.min(1,S.progress/100),mob=innerWidth<700;
+    const maxW=Math.round((mob?3:5)+p*(mob?6:15));
+    const iv=1300-p*1050;
+    if(now-S.lastSpawn>iv&&S.wins.length<maxW){S.lastSpawn=now;spawn()}
+    if(S.progress>=100)finale();
+  }
+  for(const w of S.wins.slice()){
+    if(now>=w.next){MK[w.type].tick(w);w.next=now+w.speed;if(Math.random()<.04)sChat()}
+    if(!S.ending&&now-w.born>w.life)closeWin(w);
+  }
+  updBar(now);
+}
+function updBar(now){
+  const p=Math.min(100,S.progress),f=Math.round(p/5);
+  $('#bp').textContent='█'.repeat(f)+'░'.repeat(20-f)+' '+p.toFixed(1).padStart(5)+'%';
+  $('#bn').textContent=String(S.wins.length).padStart(2,'0');
+  S.keyTimes=S.keyTimes.filter(t=>now-t<2000);
+  $('#br').textContent=(S.keyTimes.length/2).toFixed(1);
+  if(!S.done){const t=Math.floor((now-S.startT)/1000);$('#bt').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
+}
+
+/* ========== 結果（意味のない内容をランダムに） ========== */
+const TARGETS=['近所の自動販売機','某所の電子レンジ','架空の国の気象衛星','誰かのテレビのリモコン','公園の噴水制御装置','使われていない電卓','駅前の信号機（歩行者用）','商店街の福引き機'];
+const DATA=['0.00 KB','3 バイト（すべて空白）','1.2 GB（すべて猫の画像）','画像 1 枚（真っ白）','テキスト 1 行（「あ」）','27 KB（内容不明）'];
+const FINDS=['冷蔵庫のプリン：残り 2 個','明日の天気：たぶん晴れ','メモ「たまご　牛乳　やる気」','空のフォルダ × 14','パスワード：password（変更推奨）','未読メール 0 件','ブロック崩しの最高記録：300 点','隠しファイル「秘密.txt」（中身：秘密）','時計が 3 分進んでいる','壁紙：初期設定のまま','暗号を解読 →「こんにちは」','ゴミ箱の中身：ゴミ','「新しいフォルダー (7)」','音量設定：ちょうどいい'];
+const VERDICT=['特に問題なし','異常なし。むしろ快適','ハッキングの必要はなかった','成功（たぶん）','引き分け','おおむね良好'];
+function buildResult(){
+  const secs=((performance.now()-S.startT)/1000).toFixed(2),n=RI(5,12);
+  return ['══════════════════════════════════',
+    '   OPERATION COMPLETE',
+    '══════════════════════════════════','',
+    ` 対象　　　　：${pick(TARGETS)}`,
+    ` 侵入時間　　：${secs} 秒`,
+    ` 突破した防壁：${n} / ${n} 層`,
+    ` 取得データ　：${pick(DATA)}`,'',
+    ' [解析結果]',
+    ...shuffle(FINDS).slice(0,3).map(f=>'  - '+f),'',
+    ` 総合判定　　：${pick(VERDICT)}`,
+    '══════════════════════════════════'];
+}
+async function finale(){
+  S.ending=true;S.progress=100;S.doneT=performance.now();
+  $('#hint').style.display='none';
+  for(let i=0;i<4;i++){spawn();await sleep(60)}
+  await sleep(350);
+  const id=flash('ACCESS GRANTED','g');sGranted();
+  await sleep(2000);hideFlash(id);
+  for(const w of shuffle(S.wins)){closeWin(w);sClose();await sleep(90)}
+  stopHum();
+  await sleep(600);mainClear();
+  const rt=$('#rt');rt.textContent='';$('#result').style.display='flex';
+  for(const l of buildResult()){
+    let s='';for(let i=0;i<l.length;i+=2){s=l.slice(0,i+2);rt.textContent=rt.dataset.done?rt.dataset.done+s:s;await sleep(12)}
+    rt.dataset.done=(rt.dataset.done||'')+l+'\n';rt.textContent=rt.dataset.done;sLine();await sleep(70);
+  }
+  S.done=true;
+  await sleep(1500);$('#again').style.display='block';
+}
+async function again(){
+  $('#result').style.display='none';$('#again').style.display='none';
+  const rt=$('#rt');rt.textContent='';delete rt.dataset.done;
+  mainClear();$('#hint').style.display='';
+  reset();await bootSeq();
+}
+$('#again').addEventListener('click',()=>{initAudio();again()});
+setInterval(loop,40);
+</script>
+</body>
+</html>
