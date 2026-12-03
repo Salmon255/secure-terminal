@@ -78,6 +78,9 @@ body{font-family:Consolas,Menlo,"Courier New",monospace;color:var(--g);-webkit-u
 #again{display:none;margin:22px auto 0;background:transparent;color:var(--g);border:1px solid var(--g);
   font:inherit;padding:6px 18px;cursor:pointer}
 #again:hover{background:var(--g);color:#000}
+#result.rare{color:var(--y);text-shadow:0 0 10px rgba(255,210,63,.8)}
+#result.rare #again{color:var(--y);border-color:var(--y)}
+#result.rare #again:hover{background:var(--y);color:#000}
 
 @media (max-width:700px){
   #main{font-size:11px;padding:8px}
@@ -155,6 +158,18 @@ function sAlert(){for(let i=0;i<2;i++){tone(440,.14,'sawtooth',.06,null,i*.32);t
 function sOK(){tone(660,.07,'square',.05);tone(990,.14,'square',.05,null,.08)}
 function sGranted(){[523,659,784,1047].forEach((f,i)=>tone(f,.16,'square',.05,null,i*.1));[523,659,784,1047].forEach(f=>tone(f,1.4,'triangle',.05,null,.45))}
 const sLine=()=>tone(1250,.03,'square',.025);
+// 隠し要素：連打しすぎたときのファンの音
+function sFan(dur){
+  if(!AC)return;const t=AC.currentTime,len=AC.sampleRate;
+  const b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  s.buffer=b;s.loop=true;f.type='lowpass';f.Q.value=3;
+  f.frequency.setValueAtTime(250,t);f.frequency.exponentialRampToValueAtTime(2600,t+dur*.5);f.frequency.exponentialRampToValueAtTime(400,t+dur);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.22,t+dur*.3);g.gain.setValueAtTime(.22,t+dur*.65);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);
+  tone(300,dur*.5,'sawtooth',.018,1900);
+}
+function sLegend(){[784,988,1175,1568].forEach((f,i)=>tone(f,.12,'square',.045,null,1.9+i*.08));tone(1568,1.2,'triangle',.05,null,2.25)}
 function startHum(){
   if(!AC||hum)return;
   const o=AC.createOscillator(),f=AC.createBiquadFilter(),g=AC.createGain();
@@ -251,6 +266,7 @@ const TITLES={
   graph:()=>pick(['SIGNAL ANALYZER','NET TRAFFIC','CPU LOAD']),
   crack:()=>pick(['brute_force.py','HASH CRACKER','decrypt.exe']),
   trace:()=>pick(['TRACE ROUTE','PROXY CHAIN','traceroute']),
+  heat:()=>'THERMAL MONITOR',
 };
 function push(w,line){w.lines.push(line);if(w.lines.length>w.rows)w.lines.shift();w.bd.textContent=w.lines.join('\n')}
 function setLines(w,arr){w.bd.textContent=arr.join('\n')}
@@ -305,6 +321,18 @@ const MK={
       if(w.st.h>=w.rows+3){push(w,'>> ROUTE ESTABLISHED');w.st.done=true;finishSoon(w,900)}
     }},
 };
+// 隠し要素：連打しすぎ警告の窓（温度が上がって、冷えたらオーバークロック）
+MK.heat={init(w){w.top=true;w.speed=110;w.life=60000;w.st={temp:RI(68,73),fan:1200,ph:0}},
+  tick(w){
+    const s=w.st;
+    if(s.ph===0){s.temp=Math.min(99,s.temp+R(1,3));s.fan=Math.min(9800,s.fan+RI(300,700));if(s.temp>=99)s.ph=1}
+    else if(s.ph===1){s.fan=9800;s.temp=Math.max(58,s.temp-R(2,4));if(s.temp<=58){s.ph=2;finishSoon(w,1400)}}
+    const bw=Math.max(6,Math.min(20,w.cols-20)),f=Math.round(bw*Math.min(1,(s.temp-40)/60));
+    const out=[`CPU TEMP [${'█'.repeat(f)}${'░'.repeat(bw-f)}] ${Math.round(s.temp)}C`,`FAN      ${s.fan} rpm`,'','[!] INPUT RATE EXCEEDS SAFE LIMIT'];
+    if(s.ph>=1)out.push('[*] emergency cooling engaged');
+    if(s.ph>=2)out.push('[+] OVERCLOCK MODE UNLOCKED');
+    setLines(w,out);
+  }};
 const TYPES=['log','log','log','hex','prog','matrix','scan','graph','crack','trace'];
 
 /* ========== 状態 ========== */
@@ -320,13 +348,13 @@ function mainClear(){mainText='';mt.textContent=''}
 function typeCode(n){let c=CODE.substr(S.codeIdx,n);S.codeIdx+=n;if(S.codeIdx>=CODE.length)S.codeIdx=0;mainWrite(c)}
 
 /* ========== ウィンドウ生成・終了 ========== */
-function spawn(type){
+function spawn(type,forceCls){
   const vw=innerWidth,vh=innerHeight-28,mob=vw<700;
   const w=Math.round(R(Math.min(220,vw*.55),Math.min(mob?vw*.92:520,vw*.92)));
-  const h=Math.round(R(110,Math.min(mob?250:320,vh*.5)));
+  const h=Math.round(type==='heat'?R(150,190):R(110,Math.min(mob?250:320,vh*.5)));
   const x=Math.round(R(0,Math.max(0,vw-w))),y=Math.round(R(0,Math.max(0,vh-h)));
   type=type||pick(TYPES);
-  const col=Math.random();const cls=col<.12?' r':col<.27?' c':col<.35?' y':'';
+  const col=Math.random();const cls=forceCls?' '+forceCls:col<.12?' r':col<.27?' c':col<.35?' y':'';
   const el=document.createElement('div');el.className='win'+cls;
   el.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${++Z}`;
   el.innerHTML=`<div class="tb"><span></span><span>_ □ ×</span></div><div class="bd"></div>`;
@@ -367,7 +395,9 @@ function onInput(){
   const now=performance.now();
   S.keys++;S.lastKey=now;S.keyTimes.push(now);
   typeCode(RI(3,7));sClick();
-  S.progress+=.5;
+  S.progress+=S.oc===2?.8:.5;
+  // 隠し要素：2秒間に18回以上（1秒に9回ペース）連打するとオーバーヒート→オーバークロック
+  if(!S.oc&&S.keyTimes.filter(t=>now-t<2000).length>=18)overheat();
   if(Math.random()<.07)spawn();
   if(S.keys===12)$('#hint').style.display='none';
 }
@@ -384,6 +414,16 @@ addEventListener('pointerdown',e=>{if(e.target.id==='again')return;onInput()});
 ['pointerup','touchend','click'].forEach(t=>addEventListener(t,initAudio,{passive:true}));
 addEventListener('contextmenu',e=>e.preventDefault());
 
+async function overheat(){
+  const run=S;S.oc=1;
+  spawn('heat','r');sFan(3.6);
+  const id0=flash('CPU OVERHEAT','r');sAlert();
+  await sleep(2000);
+  if(run.ending||run!==S){hideFlash(id0);return}
+  S.oc=2;const id=flash('OVERCLOCK MODE','y');sOK();
+  await sleep(1100);hideFlash(id);
+}
+
 /* ========== 進行 ========== */
 async function start(){
   reset();
@@ -391,6 +431,8 @@ async function start(){
   try{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen).call(d).catch?.(()=>{})}catch(e){}
   await bootSeq();
 }
+// 隠し要素：深夜0〜4時に開くと深夜モード
+const isNight=()=>new Date().getHours()<4;
 async function bootSeq(){
   startHum();
   const lines=['SECURE TERMINAL v4.2.1  (c) 1987-2026',
@@ -398,6 +440,7 @@ async function bootSeq(){
     'Loading [crypto] [netscan] [proxy] [override] ... done',
     `Establishing encrypted tunnel to ${ip()} ... OK`,
     'Spoofing hardware address ............... OK',
+    ...(isNight()?['Night mode .............................. ON']:[]),
     '',
     '>> AWAITING INPUT_','',''];
   for(const l of lines){mainWrite(l+'\n');sLine();await sleep(R(120,320))}
@@ -464,17 +507,31 @@ const TARGETS=[
    finds:['プリン：残り 2 個','メモ「たまご　牛乳　やる気」','賞味期限切れのドレッシング：3 本','野菜室：もやしのみ','製氷皿：誰も補充していない'],
    verdict:['夜食は控えめを推奨','よく冷えている']},
 ];
+// 隠し要素：約30回に1回だけ出る超レア対象（結果が金色になる）
+const RARE_TARGETS=[
+  {name:'月面の自動販売機',data:['月の石 3 個（硬貨のかわり）'],
+   finds:['一番人気：おしるこ（無重力対応）','「あたたか〜い」：外が −170℃ なので常に冷たい','常連客：うさぎ 1 匹（毎晩おもちを購入）','おつり：地球に向かって落ちていった'],
+   verdict:['月でも通常営業']},
+  {name:'竜宮城の玉手箱',data:['開封ログ 0 件'],
+   finds:['中身：けむり（推定 300 年分）','ふたの注意書き：「絶対に開けないでください」','最後の来訪者：浦島太郎（カメで来場）','鍵：最初からかかっていない'],
+   verdict:['開けないことを強く推奨']},
+  {name:'神社のおみくじ自動販売機',data:['おみくじ 1,000 枚（すべて大吉）'],
+   finds:['凶：最初から 1 枚も入っていない','待ち人：もうすぐ来る','失せ物：ソファの隙間にあり','学業：連打すれば道は開ける'],
+   verdict:['大吉']},
+];
+const NIGHT_NOTES=['明日の 1 限は大丈夫ですか？','夜ふかしを検知（早めの就寝を推奨）','ハッカーとフクロウ以外は寝る時間','深夜のハッキングは翌朝にひびきます'];
 const COMMON_FINDS=['パスワード：password（変更推奨）','隠しファイル「秘密.txt」（中身：秘密）','暗号を解読 →「こんにちは」','設定：すべて初期設定のまま','最終更新：2009 年','管理者名：admin','前回の侵入者：なし（今回が初）','ログの最後の行：「異常なし」'];
 const COMMON_VERDICT=['特に問題なし','成功（たぶん）','おおむね良好','ハッキングの必要はなかった'];
 function buildResult(){
   const secs=((performance.now()-S.startT)/1000).toFixed(2),n=RI(5,12);
-  const t=pick(TARGETS);
+  const rare=S.rare,t=rare?pick(RARE_TARGETS):pick(TARGETS);
   const nCommon=Math.random()<.5?1:0;
   const finds=shuffle(shuffle(t.finds).slice(0,3-nCommon).concat(shuffle(COMMON_FINDS).slice(0,nCommon)));
   const verdict=Math.random()<.3?pick(COMMON_VERDICT):pick(t.verdict);
   return ['════════════════════════',
-    '   OPERATION COMPLETE',
+    rare?'  ★ LEGENDARY  DATA ★':'   OPERATION COMPLETE',
     '════════════════════════','',
+    ...(rare?[' 希少度　　　：★★★（出現率 約 3%）']:[]),
     ` 対象　　　　：${t.name}`,
     ` 侵入時間　　：${secs} 秒`,
     ` 突破した防壁：${n} / ${n} 層`,
@@ -482,19 +539,20 @@ function buildResult(){
     ' [解析結果]',
     ...finds.map(f=>'  - '+f),'',
     ` 総合判定　　：${verdict}`,
+    ...(isNight()?[` 備考　　　　：${pick(NIGHT_NOTES)}`]:[]),
     '════════════════════════'];
 }
 async function finale(){
-  const run=S;S.ending=true;S.progress=100;
+  const run=S;S.ending=true;S.progress=100;S.rare=Math.random()<1/30;
   $('#hint').style.display='none';
   for(let i=0;i<4;i++){spawn();await sleep(60)}
   await sleep(350);
-  const id=flash('ACCESS GRANTED','g');sGranted();
+  const id=S.rare?flash('LEGENDARY ACCESS','y'):flash('ACCESS GRANTED','g');sGranted();if(S.rare)sLegend();
   await sleep(2000);hideFlash(id);
   for(const w of shuffle(S.wins)){closeWin(w);sClose();await sleep(90)}
   stopHum();
   await sleep(600);mainClear();
-  const rt=$('#rt');rt.textContent='';$('#result').style.display='flex';
+  const rt=$('#rt');rt.textContent='';$('#result').classList.toggle('rare',!!S.rare);$('#result').style.display='flex';
   for(const l of buildResult()){
     let s='';for(let i=0;i<l.length;i+=2){s=l.slice(0,i+2);rt.textContent=rt.dataset.done?rt.dataset.done+s:s;await sleep(12)}
     rt.dataset.done=(rt.dataset.done||'')+l+'\n';rt.textContent=rt.dataset.done;sLine();await sleep(70);
